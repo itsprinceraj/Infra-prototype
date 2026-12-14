@@ -1,0 +1,22 @@
+{
+  "name": "socialvert-ops",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "vitest run",
+    "db:push": "pnpm --filter @socialvert/db push",
+    "db:generate": "pnpm --filter @socialvert/db generate",
+    "db:seed": "pnpm --filter @socialvert/db seed"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "turbo": "^2.3.3",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

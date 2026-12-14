@@ -1,0 +1,117 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: socialvert-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: socialvert_ops
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d socialvert_ops"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: socialvert-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        APP_NAME: api
+    container_name: socialvert-api
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/socialvert_ops
+      REDIS_URL: redis://redis:6379
+      API_PORT: 4000
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-socialvert-dev-internal-secret-change-me}
+      WEB_URL: ${WEB_URL:-http://localhost:3000}
+    ports:
+      - "4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        APP_NAME: worker
+    container_name: socialvert-worker
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/socialvert_ops
+      REDIS_URL: redis://redis:6379
+      DISCORD_TOKEN: ${DISCORD_TOKEN:-}
+      DISCORD_OPS_ALERT_CHANNEL_ID: ${DISCORD_OPS_ALERT_CHANNEL_ID:-}
+      DISCORD_WEEKLY_REPORT_CHANNEL_ID: ${DISCORD_WEEKLY_REPORT_CHANNEL_ID:-}
+      GOOGLE_SERVICE_ACCOUNT_EMAIL: ${GOOGLE_SERVICE_ACCOUNT_EMAIL:-}
+      GOOGLE_PRIVATE_KEY: ${GOOGLE_PRIVATE_KEY:-}
+      GOOGLE_SPREADSHEET_ID: ${GOOGLE_SPREADSHEET_ID:-}
+      AI_PROVIDER: ${AI_PROVIDER:-openai}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  bot:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        APP_NAME: bot
+    container_name: socialvert-bot
+    environment:
+      API_URL: http://api:4000
+      REDIS_URL: redis://redis:6379
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-socialvert-dev-internal-secret-change-me}
+      DISCORD_TOKEN: ${DISCORD_TOKEN:-}
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
+      DISCORD_GUILD_ID: ${DISCORD_GUILD_ID:-}
+      DISCORD_STANDUP_CHANNEL_ID: ${DISCORD_STANDUP_CHANNEL_ID:-}
+      DISCORD_OPS_ALERT_CHANNEL_ID: ${DISCORD_OPS_ALERT_CHANNEL_ID:-}
+    depends_on:
+      - api
+      - redis
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    container_name: socialvert-web
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
+      API_URL: http://api:4000
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-socialvert-dev-internal-secret-change-me}
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  redisdata:
